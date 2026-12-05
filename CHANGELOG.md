@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- `check-docs` adds `excludeStampedDocumentsFromSources` (default `false`): when `true`, a commit that only edits documents listed in `docs/verified.json` does not count as source drift; other covered files still do (#10).
+- `check-docs` adds `allowSourceExport` (default `false`): when `true`, a source export without Git metadata validates its local evidence and reports a skip with exit 0; `--json` reports `fresh: false` and `unverified` documents. `--require-fresh` and `--committed` still require a Git checkout (#12).
+- The final `--require-fresh` refusal no longer prescribes a merge strategy: reread the documents against a default-branch commit, record it as the stamp and rerun the strict check (#11).
+- Defaults are unchanged, so verdicts match 0.1.1 unless a key is set.
+
 ## 0.1.1
 
 - `check-docs` diagnostics name the next step again: a stale report shows the stamp it was measured from, and an unresolved stamp, a stamp that is not an ancestor of HEAD, and a missing Git checkout each say how to fix them (#13).
