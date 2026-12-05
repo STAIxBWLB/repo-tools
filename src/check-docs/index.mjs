@@ -1,8 +1,111 @@
-import { existsSync, globSync, readFileSync, readdirSync, statSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, lstatSync, readlinkSync } from "node:fs";
 import { join, resolve, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { parseConfig } from "../config/index.mjs";
+
+const wildcardCharacter = /[?*\[]/;
+
+/** @param {string} pattern */
+function defaultPathspecMatcher(pattern) {
+  /** @type {Array<"*" | ((character: string) => boolean)>} */
+  const tokens = [];
+  // Git wildmatch operates on bytes, including when ? or a bracket class matches a name.
+  const bytes = Buffer.from(pattern).toString("latin1");
+  for (let offset = 0; offset < bytes.length; offset++) {
+    const character = bytes.charAt(offset);
+    if (character === "*") {
+      if (tokens.at(-1) !== "*") tokens.push("*");
+    } else if (character === "?") {
+      tokens.push(() => true);
+    } else if (character === "[") {
+      const group = /^\[([!^]?)(\][^\]]*|[^\]]+)\]/.exec(bytes.slice(offset));
+      const members = group?.[2];
+      if (!group || !members) return () => false;
+      const negated = group[1] !== "";
+      /** @type {Array<(character: string) => boolean>} */
+      const alternatives = [];
+      for (let index = 0; index < members.length; index++) {
+        const first = members.charAt(index);
+        if (members[index + 1] === "-" && index + 2 < members.length) {
+          const last = members.charAt(index + 2);
+          alternatives.push(value => value >= first && value <= last);
+          index += 2;
+        } else {
+          alternatives.push(value => value === first);
+        }
+      }
+      tokens.push(value => alternatives.some(match => match(value)) !== negated);
+      offset += group[0].length - 1;
+    } else {
+      tokens.push(value => value === character);
+    }
+  }
+
+  /** @param {string} path */
+  return path => {
+    const bytes = Buffer.from(path).toString("latin1");
+    let offset = 0, tokenIndex = 0, starIndex = -1, starEnd = 0;
+    // Retry only the most recent star, so repeated stars cannot multiply the search.
+    while (offset < bytes.length) {
+      const token = tokens[tokenIndex];
+      if (token === "*") {
+        starIndex = tokenIndex++;
+        starEnd = offset;
+      } else if (token?.(bytes.charAt(offset))) {
+        offset++;
+        tokenIndex++;
+      } else if (starIndex >= 0) {
+        tokenIndex = starIndex + 1;
+        offset = ++starEnd;
+      } else {
+        return false;
+      }
+    }
+    return tokenIndex === tokens.length || (tokenIndex === tokens.length - 1 && tokens[tokenIndex] === "*");
+  };
+}
+
+/** @param {string} root @param {string} path */
+function exportPathExists(root, path) {
+  const parts = path.split("/").filter(part => part && part !== ".");
+  if (parts.includes(".git")) return false;
+  if (!parts.length) return true;
+  const firstWildcard = parts.findIndex(part => wildcardCharacter.test(part));
+
+  // Check the literal path and identify the search directory without following symlinks.
+  let directory = root;
+  let searchRoot = root;
+  for (const [index, part] of parts.entries()) {
+    if (index === firstWildcard) searchRoot = directory;
+    const candidate = join(directory, part);
+    const entry = lstatSync(candidate, { throwIfNoEntry: false });
+    if (entry && index === parts.length - 1 && (!path.endsWith("/") || entry.isDirectory())) return true;
+    if (!entry?.isDirectory()) {
+      if (firstWildcard === -1 || index < firstWildcard) return false;
+      break;
+    }
+    directory = candidate;
+  }
+  if (firstWildcard < 0) return false;
+
+  const matches = defaultPathspecMatcher(parts.slice(firstWildcard).join("/") + (path.endsWith("/") ? "/" : ""));
+  const pending = [{ directory: searchRoot, path: "" }];
+  while (pending.length) {
+    const current = pending.pop();
+    if (!current) break;
+    for (const entry of readdirSync(current.directory, { withFileTypes: true })) {
+      if (entry.name === ".git") continue;
+      const candidate = current.path + entry.name;
+      if (entry.isDirectory()) {
+        pending.push({ directory: join(current.directory, entry.name), path: candidate + "/" });
+      } else if (matches(candidate)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** @typedef {{path?: string, state: string, verifiedAgainst?: string, commits?: number, dirty?: boolean}} DocumentEvidence */
 
@@ -156,11 +259,12 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       const record = { ...(safePath(doc) ? { path: doc } : {}), state: "unknown" }; documents.push(record);
       if (!safePath(doc) || !documentExists(doc)) { errors.push(`missing or invalid document: ${doc}`); continue; }
       const stamp = entry?.verifiedAgainst;
-      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp) ||
-          (!sourceExport && git("cat-file", "-e", `${stamp}^{commit}`).status !== 0)) {
-        errors.push(sourceExport
-          ? `${doc}: invalid verifiedAgainst stamp; use a 40-character hexadecimal commit ID`
-          : `${doc}: verified commit does not resolve: ${String(stamp)} (shallow clone? fetch full history)`);
+      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp)) {
+        errors.push(`${doc}: invalid verifiedAgainst stamp; use a 40-character hexadecimal commit ID`);
+        continue;
+      }
+      if (!sourceExport && git("cat-file", "-e", `${stamp}^{commit}`).status !== 0) {
+        errors.push(`${doc}: verified commit does not resolve: ${stamp} (shallow clone? fetch full history)`);
         continue;
       }
       record.verifiedAgainst = stamp;
@@ -168,9 +272,9 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       if (!Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.some((/** @type {unknown} */ path) => !safePath(path))) { errors.push(`${doc}: invalid covered paths`); continue; }
       let valid = true;
       for (const path of entry.paths) {
-        const wildcard = /[?*\[]/.test(path);
+        const wildcard = wildcardCharacter.test(path);
         if (sourceExport) {
-          if (evidenceExists(path) || (wildcard && globSync(path, { cwd: root }).some(file => safePath(file) && evidenceExists(file)))) continue;
+          if (exportPathExists(root, path)) continue;
           errors.push(`${doc}: covered path no longer exists: ${path}`);
           valid = false;
           continue;

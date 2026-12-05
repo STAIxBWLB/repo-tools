@@ -22,6 +22,8 @@ npm exec -- check-docs [root] [--require-fresh] [--json] [--committed]
 - `--json` emits one JSON object with overall freshness and the state of each document.
 - `--committed` reads the manifest, configuration and evidence from `HEAD` and checks the configured evidence paths for uncommitted changes.
 
+With `GITHUB_ACTIONS=true`, text-mode stale reports appear as GitHub Actions warning annotations.
+
 The package exports `checkDocs(root, { requireFresh, committed })` for programmatic use.
 
 ## Closing references
@@ -43,7 +45,7 @@ The package exports `closingMisuse`, `commitMisuse`, `intentionalCloses`, `keywo
 | `requiredDocuments` | Array of paths | `README.md`, `docs/security.md`, `docs/operations.md`, `docs/quickstart.md` | Replace the list of documents that need a stamp. An empty array disables this requirement. |
 | `stampDirectories` | Array of objects with a `path` and optional boolean `required` | `docs`, `docs/addons`, and `docs/agent-notes`. Only `docs/agent-notes` is required to exist. | Replace the set of directories whose immediate Markdown entries need stamps. An empty array disables directory scanning. Set `required` to `true` to require a directory to exist. |
 | `stampExcludedDocuments` | Array of paths | `docs/smoke.md`, `docs/gsd-collaboration-analysis.md`, `docs/roadmap.md` | Replace the dated-record exemptions for directory scanning. An empty array removes all exemptions. |
-| `excludeStampedDocumentsFromSources` | Boolean | `false` | Set to `true` to exclude files listed in `docs/verified.json` from covered source commit counts and dirtiness checks. Manifest and document validation still apply. |
+| `excludeStampedDocumentsFromSources` | Boolean | `false` | Set to `true` to exclude files listed in `docs/verified.json` from covered source commit counts and dirtiness checks. A document that covers only stamped documents cannot become stale from source drift. Manifest and document validation still apply. |
 | `allowSourceExport` | Boolean | `false` | In a source export without Git metadata, validate the local manifest, documents, stamp formats, and covered paths, then skip history checks. The text command reports the skip and exits 0. JSON reports `fresh: false` and `unverified` documents. `--require-fresh` and `--committed` still require a Git checkout. |
 | `readmeStatusVersion` | Boolean | `true` | Set to `false` to skip checking that the README `Status: <version>,` line matches `package.json`. |
 | `committedDirtinessPaths` | Array of paths | `docs`, `README.md`, `package.json` | Replace the paths that `--committed` requires to be clean. An empty array clears the default list. |
