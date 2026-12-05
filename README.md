@@ -61,7 +61,7 @@ The checker still verifies the stamps and covered paths for documents listed in 
 
 ## Reusable workflows
 
-Replace `REPO_TOOLS_COMMIT_SHA` with the full commit SHA of the version you reviewed. Both workflows run the repo-tools code from the pinned workflow commit. Use the 14-day age rule before adopting a new package version or workflow pin. See the [stage 3 adoption plan](https://github.com/STAIxBWLB/agent-hub/issues/1495).
+Replace `REPO_TOOLS_COMMIT_SHA` with the full commit SHA of the version you reviewed. Both workflows run the repo-tools code from the pinned workflow commit. The owner decides per release when consumers adopt a new package version or workflow pin; the 14-day age rule applies only to third-party packages, not to first-party `@staix/*` packages or these workflows. See the [stage 3 adoption plan](https://github.com/STAIxBWLB/agent-hub/issues/1495).
 
 ```yaml
 name: Repository gates
@@ -85,7 +85,7 @@ jobs:
 
 ## Migration
 
-1. Pin the package exactly as a dev dependency and pin each workflow by full commit SHA after the 14-day age requirement. Keep the lockfile in the adoption PR.
+1. Pin the package exactly as a dev dependency and pin each workflow by full commit SHA once the owner clears that release for adoption. Keep the lockfile in the adoption PR.
 2. For agent-mem, vault-mem, agent-research or agent-console, copy the matching [verified per-repository configuration](fixtures/check-docs/copies/) to `repo-tools.json`. The generic opt-out above drops the consumer's own required documents. See the [recorded verdicts and divergences](fixtures/DIVERGENCES.md) for the behavior changes to list in the adoption PR.
 3. Replace the local `check-docs` script with the CLI and use the closing-reference workflow. agent-hub keeps its runtime `scripts/check-docs.mjs` for its release reader and uses the shared fixtures to check parity. It can replace its local closing-reference script with the workflow.
 4. Run repo-tools and other repository scripts in a gate job without `id-token: write`. agent-mem and agent-research need to move their existing repository-script steps out of their publish jobs before or during adoption. Keep the publish job in the consumer repository.
