@@ -4,5 +4,6 @@
     "src/playbook.ts"
   ],
   "stampDirectories": [],
-  "readmeStatusVersion": false
+  "readmeStatusVersion": false,
+  "excludeStampedDocumentsFromSources": true
 }

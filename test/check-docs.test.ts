@@ -63,6 +63,65 @@ describe("documentation source verification gate", () => {
     writeFileSync(join(root, "src/covered.ts"), "dirty\n");
     expect(check(root).stdout).toContain("1 source commit; uncommitted source changes");
   }));
+  test("opt-in ignores stamped source changes while other covered files still drift", () => fixture((root, stamp, git) => {
+    writeFileSync(join(root, "src/playbook.ts"), "Initial playbook\n");
+    git("add", "src/playbook.ts");
+    git("commit", "-qm", "Add playbook");
+    applyScenario("stamped-source-edited", root, stamp, git);
+    const sourceEvidence = () => checkDocs(root, { requireFresh: true }).evidence.documents
+      .filter(doc => doc.path === "README.md" || doc.path === "src/playbook.ts");
+    const configure = (excludeStampedDocumentsFromSources: boolean) => {
+      writeFileSync(join(root, "repo-tools.json"), JSON.stringify({ excludeStampedDocumentsFromSources }));
+    };
+    const strict = () => check(root, "false", "--require-fresh");
+
+    expect(strict().status).toBe(1);
+    const baseline = sourceEvidence();
+    expect(baseline).toHaveLength(2);
+    expect(baseline.map(doc => doc.commits)).toEqual([1, 1]);
+    configure(false);
+    expect(sourceEvidence()).toEqual(baseline);
+    configure(true);
+    expect(strict().status).toBe(0);
+
+    writeFileSync(join(root, "src/playbook.ts"), "Uncommitted documentation\n");
+    expect(sourceEvidence().map(doc => [doc.commits, doc.dirty])).toEqual([[0, false], [0, false]]);
+    git("add", "src/playbook.ts");
+    expect(sourceEvidence().map(doc => doc.dirty)).toEqual([false, false]);
+    writeFileSync(join(root, "src/covered.ts"), "Uncommitted source\n");
+    expect(sourceEvidence().map(doc => doc.dirty)).toEqual([true, true]);
+    git("add", "src/covered.ts");
+    expect(sourceEvidence().map(doc => doc.dirty)).toEqual([true, true]);
+    git("commit", "-qm", "Change covered source");
+    expect(sourceEvidence().map(doc => [doc.commits, doc.dirty])).toEqual([[1, false], [1, false]]);
+    expect(strict().status).toBe(1);
+    configure(false);
+    expect(strict().status).toBe(1);
+  }), 15_000);
+  test("source exclusion treats stamped filenames literally and allows a document-only scope", () => fixture((root, _stamp, git) => {
+    const doc = "src/guide[1].ts";
+    writeFileSync(join(root, doc), "Guide\n");
+    writeFileSync(join(root, "src/guide1.ts"), "Source\n");
+    git("add", "src");
+    git("commit", "-qm", "Add stamped guide and similarly named source");
+    const stamp = git("rev-parse", "HEAD");
+    alter(root, manifest => {
+      manifest.documents[doc] = { verifiedAgainst: stamp, paths: ["src/"] };
+      manifest.documents["README.md"] = { verifiedAgainst: stamp, paths: ["README.md"] };
+    });
+    writeFileSync(join(root, "repo-tools.json"), '{"excludeStampedDocumentsFromSources":true}\n');
+    writeFileSync(join(root, doc), "Updated guide\n");
+    writeFileSync(join(root, "README.md"), readFileSync(join(root, "README.md"), "utf8") + "\nUpdated documentation\n");
+    git("add", "src", "README.md", "repo-tools.json", "docs/verified.json");
+    git("commit", "-qm", "Edit and stamp guide");
+    const committed = () => checkDocs(root, { committed: true, requireFresh: true });
+    expect(committed().evidence.fresh).toBe(true);
+
+    writeFileSync(join(root, "src/guide1.ts"), "Updated source\n");
+    const evidence = committed().evidence;
+    expect(evidence.documents.find(item => item.path === doc)).toMatchObject({ state: "stale", dirty: true });
+    expect(evidence.documents.find(item => item.path === "README.md")).toMatchObject({ state: "fresh" });
+  }));
   test("rejects README version drift", () => fixture((root) => {
     writeFileSync(join(root, "README.md"), "Status: 1.2.2, control protocol 13.\n");
     const result = check(root); expect(result.status).toBe(1);

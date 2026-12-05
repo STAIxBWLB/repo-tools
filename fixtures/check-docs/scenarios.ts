@@ -83,6 +83,20 @@ export const copyOnlyCases: CopyOnlyCase[] = [
     },
   })),
   {
+    setup: "stamped-source-edited",
+    apply(root, git) {
+      const verifiedAgainst = git("rev-parse", "HEAD");
+      alter(root, manifest => {
+        for (const doc of ["README.md", "src/playbook.ts"]) {
+          manifest.documents[doc] = { verifiedAgainst, paths: ["src/"] };
+        }
+      });
+      appendFileSync(join(root, "src/playbook.ts"), "Updated playbook\n");
+      git("add", "src/playbook.ts", "docs/verified.json");
+      git("commit", "-qm", "Edit only the stamped playbook in its covered source directory");
+    },
+  },
+  {
     setup: "missing-reference-directory",
     apply(root) { rmdirSync(join(root, "docs/reference")); },
   },

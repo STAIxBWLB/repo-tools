@@ -527,6 +527,24 @@
         "status": 0,
         "fresh": true
       }
+    },
+    "stamped-source-edited": {
+      "default": {
+        "status": 0,
+        "fresh": false
+      },
+      "--require-fresh": {
+        "status": 1,
+        "fresh": false
+      },
+      "--json": {
+        "status": 0,
+        "fresh": false
+      },
+      "--require-fresh --json": {
+        "status": 1,
+        "fresh": false
+      }
     }
   }
 }

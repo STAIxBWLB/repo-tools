@@ -294,6 +294,16 @@
         "status": 0,
         "fresh": true
       }
+    },
+    "stamped-source-edited": {
+      "default": {
+        "status": 0,
+        "fresh": true
+      },
+      "--require-fresh": {
+        "status": 0,
+        "fresh": true
+      }
     }
   }
 }
