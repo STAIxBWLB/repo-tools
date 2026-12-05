@@ -42,5 +42,7 @@ test("release notes refuse a version that has no section outside a fence", () =>
   expect(notes(changelog, "v0.1.7").status).toBe(1);
   expect(notes("# Changelog\n\n## 0.1.7\n\n## 0.1.6\n- x\n", "v0.1.7").status).toBe(1);
   expect(notes("# Changelog\n\n## 0.1.7\n\n##\n- x\n", "v0.1.7").status).toBe(1);
+  expect(notes("# Changelog\n\n<!--\n## 0.3.0\n- draft\n-->\n", "v0.3.0").status).toBe(1);
+  expect(notes("# Changelog\n\n## 0.3.0\n\n<!-- note -->\n- real\n", "v0.3.0").notes).toContain("<!-- note -->\n- real");
   expect(notes("# Changelog\r\n\r\n```\r\n## 0.3.0\r\n- fake\r\n```\r\n", "v0.3.0").status).toBe(1);
 });

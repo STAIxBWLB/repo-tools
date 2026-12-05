@@ -7,11 +7,14 @@ const version = tag.replace(/^v/, "");
 if (!out || !version) throw new Error("Usage: GITHUB_REF_NAME=v<version> node scripts/release-notes.ts <output file>");
 
 let fence: { char: string; length: number } | undefined;
+let comment = false;
 let section: string[] | undefined;
 for (const line of readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/)) {
   const body = line.replace(/^ {0,3}/, "");
   const marker = /^(`{3,}|~{3,})(.*)$/.exec(body);
-  if (marker) {
+  if (comment || (!fence && body.startsWith("<!--"))) {
+    comment = !line.slice(comment ? 0 : line.indexOf("<!--") + 4).includes("-->");
+  } else if (marker) {
     const [, run = "", rest = ""] = marker;
     if (!fence && !(run[0] === "`" && rest.includes("`"))) fence = { char: run[0] ?? "", length: run.length };
     else if (fence && run[0] === fence.char && run.length >= fence.length && !rest.trim()) fence = undefined;
@@ -21,7 +24,7 @@ for (const line of readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/)) {
   }
   section?.push(line);
 }
-// ponytail: CommonMark fences and ATX headings only; setext headings and indented code are not read as structure.
+// ponytail: CommonMark fences, HTML comment blocks and ATX headings only; setext headings and indented code are not read as structure.
 
 const changes = section?.join("\n").trim();
 if (!changes) {
