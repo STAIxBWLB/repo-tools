@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { fixture } from "../fixtures/check-docs/repository.mjs";
-import { alter, applyScenario } from "../fixtures/check-docs/scenarios.ts";
+import { alter, applyScenario } from "../fixtures/check-docs/scenarios.mjs";
 import cases from "../fixtures/check-docs/cases.json";
 import vaultMemConfig from "../fixtures/check-docs/copies/vault-mem.repo-tools.json";
 import { checkDocs } from "../src/index.mjs";

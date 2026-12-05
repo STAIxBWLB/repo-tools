@@ -1,14 +1,30 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export function alter(root: string, modify: (manifest: any) => void) {
+/** @typedef {{ verifiedAgainst: string, paths: string[] }} FixtureStamp */
+/** @typedef {{ schemaVersion: number, documents: Record<string, FixtureStamp> & { "README.md": FixtureStamp } }} FixtureManifest */
+/** @typedef {(...args: string[]) => string} FixtureGit */
+/** @typedef {{ setup: string, apply: (root: string, git: FixtureGit) => void }} CopyOnlyCase */
+
+/**
+ * @param {string} root
+ * @param {(manifest: FixtureManifest) => void} modify
+ */
+export function alter(root, modify) {
   const path = join(root, "docs/verified.json");
+  /** @type {FixtureManifest} */
   const manifest = JSON.parse(readFileSync(path, "utf8"));
   modify(manifest);
   writeFileSync(path, JSON.stringify(manifest));
 }
 
-export function applyScenario(setup: string, root: string, stamp: string, git: (...args: string[]) => string): void {
+/**
+ * @param {string} setup
+ * @param {string} root
+ * @param {string} stamp
+ * @param {FixtureGit} git
+ */
+export function applyScenario(setup, root, stamp, git) {
   switch (setup) {
     case "fresh":
       break;
@@ -67,15 +83,11 @@ const copyRequiredDocuments = [
   "src/playbook.ts", "CHANGELOG.md",
 ];
 
-type CopyOnlyCase = {
-  setup: string;
-  apply: (root: string, git: (...args: string[]) => string) => void;
-};
-
-export const copyOnlyCases: CopyOnlyCase[] = [
-  ...copyRequiredDocuments.map(path => ({
+/** @type {CopyOnlyCase[]} */
+export const copyOnlyCases = [
+  ...copyRequiredDocuments.map(/** @returns {CopyOnlyCase} */ path => ({
     setup: `missing-copy-document:${path}`,
-    apply(root: string, git: (...args: string[]) => string) {
+    apply(root, git) {
       git("rm", path);
       alter(root, manifest => { delete manifest.documents[path]; });
       git("add", "docs/verified.json");
@@ -114,7 +126,12 @@ export const copyOnlyCases: CopyOnlyCase[] = [
   },
 ];
 
-export function seedCopyRequirements(root: string, stamp: string, git: (...args: string[]) => string): void {
+/**
+ * @param {string} root
+ * @param {string} stamp
+ * @param {FixtureGit} git
+ */
+export function seedCopyRequirements(root, stamp, git) {
   mkdirSync(join(root, "docs/reference")); // vault-mem requires the directory even when it contains no pages.
   for (const path of copyRequiredDocuments) writeFileSync(join(root, path), "Fixture\n");
   alter(root, manifest => {

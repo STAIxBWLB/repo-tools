@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import cases from "../fixtures/check-docs/cases.json";
 import { copies, flagKey, flagSets, verdictLabel, type Recording } from "../fixtures/check-docs/copy-matrix.ts";
 import { fixture } from "../fixtures/check-docs/repository.mjs";
-import { applyScenario, copyOnlyCases, seedCopyRequirements } from "../fixtures/check-docs/scenarios.ts";
+import { applyScenario, copyOnlyCases, seedCopyRequirements } from "../fixtures/check-docs/scenarios.mjs";
 import { checkDocs } from "../src/index.mjs";
 
 const data = resolve(import.meta.dir, "../fixtures/check-docs/copies");

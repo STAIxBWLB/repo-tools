@@ -1,12 +1,16 @@
 import { equal } from "node:assert/strict";
 import { ghFixture } from "../fixtures/closing-refs/gh.mjs";
-import { fixture } from "../fixtures/check-docs/repository.mjs";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+const fixtureFiles = [
+  "fixtures/check-docs/cases.json",
+  "fixtures/check-docs/repository.mjs",
+  "fixtures/check-docs/scenarios.mjs",
+];
 const lifecycleScripts = [
   "preinstall", "install", "postinstall", "prepublish",
   "preprepare", "prepare", "postprepare", "prepack", "postpack",
@@ -29,9 +33,14 @@ function checkPack(): void {
     encoding: "utf8",
   })) as { files: { path: string }[] }[];
   if (!pack) throw new Error("npm pack did not report a package; run npm pack --dry-run --json from the package root and check package.json");
-  for (const { path } of pack.files) {
+  const packedPaths = new Set(pack.files.map(file => file.path));
+  for (const path of fixtureFiles) {
+    if (!packedPaths.has(path)) throw new Error(`missing package fixture: ${path}; include it in the package files list`);
+  }
+  for (const path of packedPaths) {
     if (
       ["package.json", "README.md", "LICENSE"].includes(path) ||
+      fixtureFiles.includes(path) ||
       path.startsWith("src/") ||
       path.startsWith("bin/")
     ) continue;
@@ -49,15 +58,29 @@ function checkNodeInstall(): void {
     execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund", join(directory, pack.filename)], {
       cwd: directory, stdio: "inherit",
     });
-    execFileSync("node", ["--input-type=module", "-e", "await import('@staix/repo-tools')"], {
-      cwd: directory, stdio: "inherit",
-    });
-    fixture(root => {
-      const output = execFileSync(join(directory, "node_modules", ".bin", "check-docs"), ["--committed", "--require-fresh", "--json"], {
-        cwd: root, encoding: "utf8",
-      });
-      equal(JSON.parse(output).fresh, true);
-    });
+    execFileSync("node", ["--input-type=module", "-e", `
+      import { equal } from "node:assert/strict";
+      import { spawnSync } from "node:child_process";
+      import { readFileSync } from "node:fs";
+      import { resolve } from "node:path";
+      import { fixture } from "./node_modules/@staix/repo-tools/fixtures/check-docs/repository.mjs";
+      import { applyScenario } from "./node_modules/@staix/repo-tools/fixtures/check-docs/scenarios.mjs";
+
+      await import("@staix/repo-tools");
+      const cases = JSON.parse(readFileSync("./node_modules/@staix/repo-tools/fixtures/check-docs/cases.json", "utf8"));
+      const checker = resolve("node_modules", ".bin", "check-docs");
+      for (const example of cases) {
+        fixture((root, stamp, git) => {
+          applyScenario(example.setup, root, stamp, git);
+          const result = spawnSync(checker, ["--json", ...example.flags], { cwd: root, encoding: "utf8" });
+          if (result.error) throw result.error;
+          equal(result.status, example.status, example.name + ": " + result.stderr);
+          const evidence = JSON.parse(result.stdout);
+          equal(evidence.fresh, example.fresh, example.name);
+          equal(evidence.documents.find(doc => doc.path === "README.md")?.state, example.state, example.name);
+        });
+      }
+    `], { cwd: directory, stdio: "inherit" });
     const closing = execFileSync(join(directory, "node_modules", ".bin", "check-closing-refs"), {
       cwd: directory,
       encoding: "utf8",

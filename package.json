@@ -9,7 +9,15 @@
     "check-closing-refs": "./bin/check-closing-refs.mjs"
   },
   "exports": "./src/index.mjs",
-  "files": ["src", "bin", "README.md", "LICENSE"],
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE",
+    "fixtures/check-docs/cases.json",
+    "fixtures/check-docs/repository.mjs",
+    "fixtures/check-docs/scenarios.mjs"
+  ],
   "engines": { "bun": ">=1.4.4", "node": ">=22" },
   "scripts": { "test": "bun test", "typecheck": "tsc --noEmit" },
   "devDependencies": { "@types/bun": "1.4.4", "typescript": "5.9.3" },
