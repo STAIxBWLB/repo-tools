@@ -10,13 +10,13 @@
         ".github/workflows",
         "fixtures/check-docs/copies"
       ],
-      "verifiedAgainst": "a957a7820b9cc65cbeac37761b9dc1ca72633049"
+      "verifiedAgainst": "eda5b8f22de2c9366f197c4a2945151e234b5eea"
     },
     "CHANGELOG.md": {
       "paths": [
         "package.json"
       ],
-      "verifiedAgainst": "262089a297e23f4855f2bff53a8aa22793039d45"
+      "verifiedAgainst": "eda5b8f22de2c9366f197c4a2945151e234b5eea"
     }
   }
 }
