@@ -1,6 +1,6 @@
 {
   "name": "@staix/repo-tools",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Shared checks for repository maintenance",
   "type": "module",
   "repository": { "type": "git", "url": "git+https://github.com/STAIxBWLB/repo-tools.git" },
