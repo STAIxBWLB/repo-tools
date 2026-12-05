@@ -153,7 +153,7 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
     }
   } catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
   if (requireFresh && reports.length) errors.push("release requires fresh documentation stamps");
-  if (requireFresh && errors.length) errors.push("release refused: merge the release PR with a merge commit and verify all documentation stamps before tagging");
+  if (requireFresh && errors.length) errors.push("release refused: reread the documents against a commit on the default branch, record that commit as the stamp in docs/verified.json, and rerun check-docs --require-fresh before tagging");
   return {
     evidence: { schemaVersion: 1, ...(headId ? { head: headId } : {}), ...(packageVersion ? { version: packageVersion } : {}), documents, errors: errors.length, fresh: !errors.length && !reports.length },
     errors,
