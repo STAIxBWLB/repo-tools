@@ -1,13 +1,13 @@
 # repo-tools
 
-Status: 0.1.0, initial release.
+Status: 0.1.1, check-docs diagnostics with next steps and CI annotations.
 
 `@staix/repo-tools` provides documentation freshness and GitHub closing-reference checks as a development dependency. It runs on Bun 1.4.4 or later and Node 22 or later.
 
 ## Installation
 
 ```sh
-npm install --save-dev --save-exact @staix/repo-tools@0.1.0
+npm install --save-dev --save-exact @staix/repo-tools@0.1.1
 ```
 
 ## Documentation freshness
