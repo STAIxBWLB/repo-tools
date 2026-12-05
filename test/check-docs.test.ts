@@ -11,7 +11,10 @@ import { checkDocs } from "../src/index.mjs";
 
 const checker = resolve(import.meta.dir, "../bin/check-docs.mjs");
 
-const check = (root: string) => spawnSync("node", [checker, root], { encoding: "utf8" });
+const check = (root: string, githubActions = "false", ...flags: string[]) => spawnSync("node", [checker, root, ...flags], {
+  encoding: "utf8",
+  env: { ...process.env, GITHUB_ACTIONS: githubActions },
+});
 
 describe("documentation source verification gate", () => {
   test("release requires fresh stamps and preserves release-branch ancestry", () => fixture((root, _stamp, git) => {
@@ -38,20 +41,24 @@ describe("documentation source verification gate", () => {
     expect(rejected.stderr).toContain("verified commit is not an ancestor of HEAD");
     expect(rejected.stderr).toContain("merge the release PR with a merge commit");
   }));
-  test("ancestor stamps and unrelated commits stay fresh; source drift is sorted and counted once per commit", () => fixture((root, _stamp, git) => {
+  test("ancestor stamps and unrelated commits stay fresh; source drift is sorted and counted once per commit", () => fixture((root, stamp, git) => {
     writeFileSync(join(root, "src/unrelated.ts"), "unrelated\n"); git("add", "."); git("commit", "-qm", "Unrelated edit");
     expect(check(root).stdout).toBe("docs: OK (0 stale documents)\n");
     writeFileSync(join(root, "src/covered.ts"), "changed\n"); git("add", "."); git("commit", "-qm", "Covered edit");
     const result = check(root);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe([
-      "docs: README.md: stale (1 source commit)",
-      "docs: docs/agent-notes/example.md: stale (1 source commit)",
-      "docs: docs/operations.md: stale (1 source commit)",
-      "docs: docs/quickstart.md: stale (1 source commit)",
-      "docs: docs/security.md: stale (1 source commit)",
-      "docs: OK (5 stale documents)", "",
-    ].join("\n"));
+    const reports = [
+      "README.md", "docs/agent-notes/example.md", "docs/operations.md", "docs/quickstart.md", "docs/security.md",
+    ].map(doc => `${doc}: stale (1 source commit since ${stamp.slice(0, 12)}); reread it against the source and refresh its stamp in docs/verified.json`);
+    const summary = "docs: OK (5 stale documents)";
+    expect(result.stdout).toBe([...reports.map(report => `docs: ${report}`), summary, ""].join("\n"));
+    const annotated = check(root, "true");
+    expect(annotated.status).toBe(0);
+    expect(annotated.stdout).toBe([...reports.map(report => `::warning title=docs stale::${report}`), summary, ""].join("\n"));
+    const json = check(root, "true", "--json");
+    expect(json.status).toBe(0);
+    expect(json.stderr).toBe("");
+    expect(json.stdout).toBe(check(root, "false", "--json").stdout);
     expect(check(root).stdout).toBe(result.stdout);
     writeFileSync(join(root, "src/covered.ts"), "dirty\n");
     expect(check(root).stdout).toContain("1 source commit; uncommitted source changes");
@@ -63,11 +70,19 @@ describe("documentation source verification gate", () => {
   }));
   test("rejects nonexistent and nonancestor commit stamps", () => fixture((root, stamp, git) => {
     alter(root, (m) => { m.documents["README.md"].verifiedAgainst = "0".repeat(40); });
-    expect(check(root).stderr).toContain("verified commit does not resolve");
+    expect(check(root).stderr).toContain(`README.md: verified commit does not resolve: ${"0".repeat(40)} (shallow clone? fetch full history)`);
     const sibling = git("commit-tree", `${stamp}^{tree}`, "-m", "Detached review");
     alter(root, (m) => { m.documents["README.md"].verifiedAgainst = sibling; });
     const result = check(root); expect(result.status).toBe(1);
-    expect(result.stderr).toContain("verified commit is not an ancestor of HEAD");
+    expect(result.stderr).toContain(`README.md: verified commit is not an ancestor of HEAD: ${sibling}; stamp a commit on origin/main`);
+  }));
+  test("explains the checkout requirement when HEAD does not resolve", () => fixture((root) => {
+    rmSync(join(root, ".git"), { recursive: true });
+    for (const flags of [[], ["--committed"]]) {
+      const result = check(root, "false", ...flags);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("docs: ERROR HEAD does not resolve; run from a Git checkout with full history (fetch-depth: 0)\n");
+    }
   }));
   test("#1268 every page directly under docs/ and docs/addons/ needs a stamp, in the working tree and at HEAD; the smoke ledger does not", () => fixture((root, _stamp, git) => {
     mkdirSync(join(root, "docs/addons"));

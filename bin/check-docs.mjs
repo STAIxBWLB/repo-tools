@@ -12,7 +12,14 @@ const { evidence, reports, errors } = checkDocs(root, { requireFresh, committed 
 if (jsonOutput) {
   console.log(JSON.stringify(evidence));
 } else {
-  for (const report of reports) console.log(`docs: ${report}`);
+  for (const report of reports) {
+    if (process.env.GITHUB_ACTIONS === "true") {
+      const escaped = report.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+      console.log(`::warning title=docs stale::${escaped}`);
+    } else {
+      console.log(`docs: ${report}`);
+    }
+  }
   for (const error of errors) console.error(`docs: ERROR ${error}`);
   if (!errors.length) console.log(`docs: OK (${reports.length} stale document${reports.length === 1 ? "" : "s"})`);
 }

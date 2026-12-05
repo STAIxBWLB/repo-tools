@@ -13,6 +13,7 @@ import { parseConfig } from "../config/index.mjs";
  */
 export function checkDocs(root, { requireFresh = false, committed = false } = {}) {
   root = resolve(root);
+  const headDiagnostic = "HEAD does not resolve; run from a Git checkout with full history (fetch-depth: 0)";
   const errors = [];
   const reports = [];
   /** @type {DocumentEvidence[]} */
@@ -81,7 +82,7 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
   try {
     if (committed) {
       const head = git("rev-parse", "--verify", "HEAD");
-      if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error("HEAD does not resolve");
+      if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
       headId = head.stdout.trim();
     }
     const configPath = "repo-tools.json";
@@ -120,7 +121,7 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       }
     }
     const head = git("rev-parse", "--verify", "HEAD");
-    if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error("HEAD does not resolve");
+    if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
     if (committed && headId !== head.stdout.trim()) throw new Error("HEAD changed during documentation readback");
     headId = head.stdout.trim();
     for (const [doc, entry] of Object.entries(manifest.documents).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
@@ -128,9 +129,9 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       const record = { ...(safePath(doc) ? { path: doc } : {}), state: "unknown" }; documents.push(record);
       if (!safePath(doc) || !documentExists(doc)) { errors.push(`missing or invalid document: ${doc}`); continue; }
       const stamp = entry?.verifiedAgainst;
-      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp) || git("cat-file", "-e", `${stamp}^{commit}`).status !== 0) { errors.push(`${doc}: verified commit does not resolve: ${String(stamp)}`); continue; }
+      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp) || git("cat-file", "-e", `${stamp}^{commit}`).status !== 0) { errors.push(`${doc}: verified commit does not resolve: ${String(stamp)} (shallow clone? fetch full history)`); continue; }
       record.verifiedAgainst = stamp;
-      if (git("merge-base", "--is-ancestor", stamp, "HEAD").status !== 0) { record.state = "nonancestor"; errors.push(`${doc}: verified commit is not an ancestor of HEAD: ${stamp}`); continue; }
+      if (git("merge-base", "--is-ancestor", stamp, "HEAD").status !== 0) { record.state = "nonancestor"; errors.push(`${doc}: verified commit is not an ancestor of HEAD: ${stamp}; stamp a commit on origin/main`); continue; }
       if (!Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.some((/** @type {unknown} */ path) => !safePath(path))) { errors.push(`${doc}: invalid covered paths`); continue; }
       let valid = true;
       for (const path of entry.paths) {
@@ -148,7 +149,7 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       const commits = Number(count.stdout.trim());
       if (!Number.isSafeInteger(commits) || commits < 0) { errors.push(`${doc}: invalid source commit count`); continue; }
       record.commits = commits; record.dirty = !!dirty.stdout; record.state = commits || dirty.stdout ? "stale" : "fresh";
-      if (commits || dirty.stdout) reports.push(`${doc}: stale (${commits} source commit${commits === 1 ? "" : "s"}${dirty.stdout ? "; uncommitted source changes" : ""})`);
+      if (commits || dirty.stdout) reports.push(`${doc}: stale (${commits} source commit${commits === 1 ? "" : "s"}${dirty.stdout ? "; uncommitted source changes" : ""} since ${stamp.slice(0, 12)}); reread it against the source and refresh its stamp in docs/verified.json`);
     }
   } catch (error) { errors.push(error instanceof Error ? error.message : String(error)); }
   if (requireFresh && reports.length) errors.push("release requires fresh documentation stamps");
