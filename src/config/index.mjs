@@ -6,6 +6,7 @@
  *   stampExcludedDocuments: string[],
  *   readmeStatusVersion: boolean,
  *   excludeStampedDocumentsFromSources: boolean,
+ *   allowSourceExport: boolean,
  *   committedDirtinessPaths: string[],
  *   extraCommittedDirtinessPaths: string[],
  * }} DocsConfig
@@ -18,6 +19,7 @@ const defaults = {
   stampExcludedDocuments: ["docs/smoke.md", "docs/gsd-collaboration-analysis.md", "docs/roadmap.md"],
   readmeStatusVersion: true,
   excludeStampedDocumentsFromSources: false,
+  allowSourceExport: false,
   committedDirtinessPaths: ["docs", "README.md", "package.json"],
   extraCommittedDirtinessPaths: [],
 };
@@ -85,6 +87,7 @@ export function parseConfig(text) {
         break;
       case "readmeStatusVersion":
       case "excludeStampedDocumentsFromSources":
+      case "allowSourceExport":
         if (typeof value !== "boolean") invalid(key, "use true or false, or omit the key");
         config[key] = value;
         break;

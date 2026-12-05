@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export function alter(root: string, modify: (manifest: any) => void) {
@@ -95,6 +95,10 @@ export const copyOnlyCases: CopyOnlyCase[] = [
       git("add", "src/playbook.ts", "docs/verified.json");
       git("commit", "-qm", "Edit only the stamped playbook in its covered source directory");
     },
+  },
+  {
+    setup: "source-export",
+    apply(root) { rmSync(join(root, ".git"), { recursive: true }); },
   },
   {
     setup: "missing-reference-directory",

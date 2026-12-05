@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { fixture } from "../fixtures/check-docs/repository.mjs";
 import { alter, applyScenario } from "../fixtures/check-docs/scenarios.ts";
 import cases from "../fixtures/check-docs/cases.json";
+import vaultMemConfig from "../fixtures/check-docs/copies/vault-mem.repo-tools.json";
 import { checkDocs } from "../src/index.mjs";
 
 const checker = resolve(import.meta.dir, "../bin/check-docs.mjs");
@@ -15,6 +16,113 @@ const check = (root: string, githubActions = "false", ...flags: string[]) => spa
   encoding: "utf8",
   env: { ...process.env, GITHUB_ACTIONS: githubActions },
 });
+
+const exportStamp = "a".repeat(40);
+
+function writeSourceExport(root: string) {
+  mkdirSync(join(root, "docs/reference"), { recursive: true });
+  mkdirSync(join(root, "src"));
+  for (const doc of vaultMemConfig.requiredDocuments) writeFileSync(join(root, doc), "Documentation\n");
+  writeFileSync(join(root, "src/source.ts"), "Source\n");
+  writeFileSync(join(root, "repo-tools.json"), JSON.stringify(vaultMemConfig));
+  writeFileSync(join(root, "docs/verified.json"), JSON.stringify({
+    schemaVersion: 1,
+    documents: Object.fromEntries(vaultMemConfig.requiredDocuments.map(doc => [
+      doc, { verifiedAgainst: exportStamp, paths: ["src/source.ts"] },
+    ])),
+  }));
+}
+
+test("an opted-in source export validates locally and reports unverified evidence", () => {
+  const root = mkdtempSync(join(tmpdir(), "repo-tools-export-"));
+  try {
+    writeSourceExport(root);
+    alter(root, manifest => { manifest.documents["README.md"].paths = ["src/source.*"]; });
+    const text = check(root);
+    expect(text.status).toBe(0);
+    expect(text.stdout).toBe("docs: skipped: no Git checkout; run in a Git checkout with full history to verify source freshness\n");
+    expect(text.stderr).toBe("");
+    const noGit = spawnSync(process.execPath, [checker, root], {
+      encoding: "utf8",
+      env: { ...process.env, PATH: root },
+    });
+    expect(noGit.status).toBe(0);
+    expect(noGit.stdout).toBe(text.stdout);
+
+    const machine = check(root, "true", "--json");
+    expect(machine.status).toBe(0);
+    expect(machine.stderr).toBe("");
+    expect(JSON.parse(machine.stdout)).toEqual({
+      schemaVersion: 1,
+      errors: 0,
+      fresh: false,
+      documents: [...vaultMemConfig.requiredDocuments].sort().map(path => ({
+        path, state: "unverified", verifiedAgainst: exportStamp,
+      })),
+    });
+
+    for (const flags of [["--require-fresh"], ["--committed"]]) {
+      const strict = check(root, "false", ...flags);
+      expect(strict.status).toBe(1);
+      expect(strict.stderr).toContain("HEAD does not resolve; run from a Git checkout with full history (fetch-depth: 0)");
+      expect(strict.stdout).toBe("");
+    }
+    const { allowSourceExport, ...config } = vaultMemConfig;
+    expect(allowSourceExport).toBe(true);
+    writeFileSync(join(root, "repo-tools.json"), JSON.stringify(config));
+    const baseline = check(root);
+    expect(baseline.status).toBe(1);
+    expect(baseline.stderr).toContain("HEAD does not resolve");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("source export validation rejects invalid metadata and missing local evidence", () => {
+  const root = mkdtempSync(join(tmpdir(), "repo-tools-export-invalid-"));
+  try {
+    writeSourceExport(root);
+    const verifyError = (message: string) => {
+      const result = check(root);
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(message);
+    };
+
+    alter(root, manifest => { manifest.schemaVersion = 2; });
+    verifyError("invalid docs/verified.json schema");
+    alter(root, manifest => {
+      manifest.schemaVersion = 1;
+      manifest.documents["README.md"].verifiedAgainst = "invalid";
+    });
+    verifyError("README.md: invalid verifiedAgainst stamp");
+    alter(root, manifest => {
+      manifest.documents["README.md"] = { verifiedAgainst: exportStamp, paths: ["src/missing*.ts"] };
+    });
+    verifyError("README.md: covered path no longer exists: src/missing*.ts");
+    rmSync(join(root, "README.md"));
+    verifyError("missing or invalid document: README.md");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a nested export never borrows a parent's history, and an unborn checkout still fails", () => fixture((parent, _stamp, git) => {
+  const root = join(parent, "export");
+  writeSourceExport(root);
+  expect(check(root).stdout).toContain("docs: skipped: no Git checkout");
+  for (const flags of [["--committed"], ["--require-fresh"]]) {
+    const result = check(root, "false", ...flags);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("HEAD does not resolve");
+  }
+
+  git("-C", root, "init", "-q");
+  const unborn = check(root);
+  expect(unborn.status).toBe(1);
+  expect(unborn.stdout).toBe("");
+  expect(unborn.stderr).toContain("HEAD does not resolve");
+}));
 
 describe("documentation source verification gate", () => {
   test("release requires fresh stamps and preserves release-branch ancestry", () => fixture((root, _stamp, git) => {
