@@ -10,7 +10,7 @@
         ".github/workflows",
         "fixtures/check-docs/copies"
       ],
-      "verifiedAgainst": "9662497cca923b572675d1bfd3c077e69d879873"
+      "verifiedAgainst": "5171d41f0fe9c1d41768fd05987b80de3677c277"
     },
     "CHANGELOG.md": {
       "paths": [
