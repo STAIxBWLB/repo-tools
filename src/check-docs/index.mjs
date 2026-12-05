@@ -124,6 +124,9 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
     if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
     if (committed && headId !== head.stdout.trim()) throw new Error("HEAD changed during documentation readback");
     headId = head.stdout.trim();
+    const sourceExclusions = config.excludeStampedDocumentsFromSources
+      ? Object.keys(manifest.documents).filter(safePath).map(path => `:(exclude,literal)${path}`)
+      : [];
     for (const [doc, entry] of Object.entries(manifest.documents).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
       /** @type {DocumentEvidence} */
       const record = { ...(safePath(doc) ? { path: doc } : {}), state: "unknown" }; documents.push(record);
@@ -143,8 +146,9 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
         if (files.status !== 0 || matches.length === 0 || matches.some((file) => !evidenceExists(file))) { errors.push(`${doc}: covered path no longer exists: ${path}`); valid = false; }
       }
       if (!valid) continue;
-      const count = git("rev-list", "--count", `${stamp}..HEAD`, "--", ...entry.paths);
-      const dirty = dirtiness(entry.paths);
+      const sourcePaths = [...entry.paths, ...sourceExclusions];
+      const count = git("rev-list", "--count", `${stamp}..HEAD`, "--", ...sourcePaths);
+      const dirty = dirtiness(sourcePaths);
       if (count.status !== 0 || dirty.status !== 0) { errors.push(`${doc}: cannot compute source drift`); continue; }
       const commits = Number(count.stdout.trim());
       if (!Number.isSafeInteger(commits) || commits < 0) { errors.push(`${doc}: invalid source commit count`); continue; }

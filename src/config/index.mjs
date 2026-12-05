@@ -5,6 +5,7 @@
  *   stampDirectories: StampDirectory[],
  *   stampExcludedDocuments: string[],
  *   readmeStatusVersion: boolean,
+ *   excludeStampedDocumentsFromSources: boolean,
  *   committedDirtinessPaths: string[],
  *   extraCommittedDirtinessPaths: string[],
  * }} DocsConfig
@@ -16,6 +17,7 @@ const defaults = {
   stampDirectories: [{ path: "docs" }, { path: "docs/addons" }, { path: "docs/agent-notes", required: true }],
   stampExcludedDocuments: ["docs/smoke.md", "docs/gsd-collaboration-analysis.md", "docs/roadmap.md"],
   readmeStatusVersion: true,
+  excludeStampedDocumentsFromSources: false,
   committedDirtinessPaths: ["docs", "README.md", "package.json"],
   extraCommittedDirtinessPaths: [],
 };
@@ -82,8 +84,9 @@ export function parseConfig(text) {
         config.stampDirectories = directories(value);
         break;
       case "readmeStatusVersion":
+      case "excludeStampedDocumentsFromSources":
         if (typeof value !== "boolean") invalid(key, "use true or false, or omit the key");
-        config.readmeStatusVersion = value;
+        config[key] = value;
         break;
       default:
         invalid(key, "remove this unknown key");
