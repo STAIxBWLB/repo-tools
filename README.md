@@ -92,6 +92,12 @@ jobs:
 3. Replace the local `check-docs` script with the CLI and use the closing-reference workflow. agent-hub keeps its runtime `scripts/check-docs.mjs` for its release reader and uses the shared fixtures to check parity. It can replace its local closing-reference script with the workflow.
 4. Run repo-tools and other repository scripts in a gate job without `id-token: write`. agent-mem and agent-research need to move their existing repository-script steps out of their publish jobs before or during adoption. Keep the publish job in the consumer repository.
 
+## Shared documentation fixtures
+
+The installed package includes `cases.json`, `repository.mjs` and `scenarios.mjs` under `node_modules/@staix/repo-tools/fixtures/check-docs/`. Load the cases and call `fixture((root, stamp, git) => { ... })` from `repository.mjs` for each case. Inside the callback, call `applyScenario(example.setup, root, stamp, git)` from `scenarios.mjs`, then run your checker in `root` with `example.flags`. Compare its exit code and freshness with `example.status` and `example.fresh`. For checkers with JSON evidence, also compare the README document state with `example.state`.
+
+Import the two modules by filesystem path. They are test fixtures, and the package entry does not export them.
+
 ## Release
 
 The owner configures npm trusted publishing for `release.yml` and authorizes each tag. A version tag must match `package.json` and point to a commit on `origin/main`. The read-only gate checks the tag, documentation stamps, tests, and the npm package before handing its tarball to the OIDC publish job.
