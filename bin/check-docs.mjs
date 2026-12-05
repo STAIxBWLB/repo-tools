@@ -7,7 +7,7 @@ const root = args.find(arg => !flags.includes(arg)) ?? process.cwd();
 const requireFresh = args.includes("--require-fresh");
 const jsonOutput = args.includes("--json");
 const committed = args.includes("--committed");
-const { evidence, reports, errors } = checkDocs(root, { requireFresh, committed });
+const { evidence, reports, errors, skipped } = checkDocs(root, { requireFresh, committed });
 
 if (jsonOutput) {
   console.log(JSON.stringify(evidence));
@@ -21,6 +21,7 @@ if (jsonOutput) {
     }
   }
   for (const error of errors) console.error(`docs: ERROR ${error}`);
-  if (!errors.length) console.log(`docs: OK (${reports.length} stale document${reports.length === 1 ? "" : "s"})`);
+  if (skipped) console.log(`docs: skipped: ${skipped}; run in a Git checkout with full history to verify source freshness`);
+  else if (!errors.length) console.log(`docs: OK (${reports.length} stale document${reports.length === 1 ? "" : "s"})`);
 }
 if (errors.length) process.exitCode = 1;

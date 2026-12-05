@@ -94,6 +94,7 @@ test("invalid config names the field and how to correct it", () => fixture((root
     [{ stampDirectories: [{ path: "/docs" }] }, "stampDirectories[0].path", "repository-relative directory"],
     [{ stampExcludedDocuments: ["docs/*.md"] }, "stampExcludedDocuments", "without wildcards"],
     [{ excludeStampedDocumentsFromSources: "true" }, "excludeStampedDocumentsFromSources", "use true or false"],
+    [{ allowSourceExport: "true" }, "allowSourceExport", "use true or false"],
     [{ readmeStatusVersion: "false" }, "readmeStatusVersion", "use true or false"],
     [{ committedDirtinessPaths: null }, "committedDirtinessPaths", "use an array"],
     [{ extraCommittedDirtinessPaths: [""] }, "extraCommittedDirtinessPaths", "repository-relative paths"],

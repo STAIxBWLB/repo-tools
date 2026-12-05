@@ -70,6 +70,7 @@ for (const example of comparisonCases) {
         writeFileSync(configPath, config);
         configured = checkDocs(root);
       }
+      const configuredStrict = configured.skipped ? checkDocs(root, { requireFresh: true }) : configured;
       const differences = new Map<string, string[]>();
       for (const mode of modes) {
         const flags = mode.split(" ");
@@ -81,7 +82,8 @@ for (const example of comparisonCases) {
         expect([0, 1], context).toContain(oldVerdict.status);
         expect(typeof oldVerdict.fresh, context).toBe("boolean");
         const previous = verdictLabel(oldVerdict);
-        const afterConfig = config ? packageLabel(configured, flags) : current;
+        const configuredMode = flags.includes("--require-fresh") ? configuredStrict : configured;
+        const afterConfig = config ? packageLabel(configuredMode, flags) : current;
         expect(afterConfig, context).toBe(previous);
         if (previous === current) continue;
         if (!minimal) {

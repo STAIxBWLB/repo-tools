@@ -304,6 +304,16 @@
         "status": 0,
         "fresh": true
       }
+    },
+    "source-export": {
+      "default": {
+        "status": 1,
+        "fresh": false
+      },
+      "--require-fresh": {
+        "status": 1,
+        "fresh": false
+      }
     }
   }
 }

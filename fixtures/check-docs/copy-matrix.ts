@@ -34,6 +34,7 @@ export function readVerdict(result: SpawnSyncReturns<string>, json: boolean): Ve
     return { status, fresh: evidence.fresh };
   }
   if (status === 1 && !stderr.includes("docs: ERROR ")) throw new Error(`Checker failed before reporting a verdict: ${stderr}`);
+  if (status === 0 && /^docs: skipped: /m.test(stdout)) return { status, fresh: false };
   if (status === 0 && !/^docs: OK \(\d+ stale documents?\)$/m.test(stdout)) throw new Error(`Checker did not report a text verdict: ${stdout}`);
   return { status, fresh: status === 0 && /^docs: OK \(0 stale documents\)$/m.test(stdout) };
 }

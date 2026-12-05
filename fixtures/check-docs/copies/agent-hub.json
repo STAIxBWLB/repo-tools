@@ -1026,6 +1026,40 @@
         "status": 1,
         "fresh": false
       }
+    },
+    "source-export": {
+      "default": {
+        "status": 1,
+        "fresh": false
+      },
+      "--require-fresh": {
+        "status": 1,
+        "fresh": false
+      },
+      "--json": {
+        "status": 1,
+        "fresh": false
+      },
+      "--require-fresh --json": {
+        "status": 1,
+        "fresh": false
+      },
+      "--committed": {
+        "status": 1,
+        "fresh": false
+      },
+      "--require-fresh --committed": {
+        "status": 1,
+        "fresh": false
+      },
+      "--json --committed": {
+        "status": 1,
+        "fresh": false
+      },
+      "--require-fresh --json --committed": {
+        "status": 1,
+        "fresh": false
+      }
     }
   }
 }

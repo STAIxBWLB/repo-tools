@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, statSync, lstatSync, readlinkSync } from "node:fs";
+import { existsSync, globSync, readFileSync, readdirSync, statSync, lstatSync, readlinkSync } from "node:fs";
 import { join, resolve, dirname, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -21,10 +21,30 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
   /** @type {string | undefined} */
   let headId;
   let packageVersion;
+  let sourceExport = false;
+  const configPath = "repo-tools.json";
   // Node-side equivalent of hub/git.ts: a readback must not execute repository-configured helpers.
   const safeGitConfig = ["core.fsmonitor=false", "core.hooksPath=/dev/null", "diff.external=", "core.pager=cat", "credential.helper=", "core.askpass="];
   /** @param {...string} args */
-  const git = (...args) => spawnSync("git", ["--no-pager", ...safeGitConfig.flatMap(value => ["-c", value]), ...args], { cwd: root, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: 2000, maxBuffer: 256 * 1024 });
+  const git = (...args) => spawnSync("git", ["--no-pager", ...safeGitConfig.flatMap(value => ["-c", value]), ...args], { cwd: root, encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" }, timeout: 2000, maxBuffer: 256 * 1024 });
+  const hasGitMarker = () => !!lstatSync(join(root, ".git"), { throwIfNoEntry: false });
+  const isSourceExport = () => {
+    if (hasGitMarker()) return false;
+    // A nested export can resolve its parent repository's HEAD.
+    const location = git("rev-parse", "--show-prefix");
+    if (location.error) return /** @type {NodeJS.ErrnoException} */ (location.error).code === "ENOENT";
+    return location.status === 0
+      ? location.stdout.trimEnd() !== ""
+      : location.status === 128 && location.stderr.startsWith("fatal: not a git repository");
+  };
+  const diskOptsIntoSourceExport = () => {
+    try {
+      return parseConfig(readFileSync(join(root, configPath), "utf8")).allowSourceExport;
+    } catch {
+      // Committed checks take their configuration from HEAD.
+      return false;
+    }
+  };
   /** @param {string} path */
   const read = (path) => {
     if (!committed) return readFileSync(join(root, path), "utf8");
@@ -83,10 +103,12 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
     if (committed) {
       const head = git("rev-parse", "--verify", "HEAD");
       if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
+      if (!hasGitMarker() && diskOptsIntoSourceExport() && isSourceExport()) throw new Error(headDiagnostic);
       headId = head.stdout.trim();
     }
-    const configPath = "repo-tools.json";
     const config = parseConfig(evidenceExists(configPath) ? read(configPath) : undefined);
+    sourceExport = !committed && config.allowSourceExport && isSourceExport();
+    if (sourceExport && requireFresh) throw new Error(headDiagnostic);
     const dirtinessPaths = [...new Set([...config.committedDirtinessPaths, ...config.extraCommittedDirtinessPaths])];
     if (committed && dirtinessPaths.length) {
       const dirty = dirtiness(dirtinessPaths);
@@ -120,11 +142,13 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
         if (version !== pkg.version) errors.push(`README status version ${version ?? "missing"} differs from package.json ${pkg.version}`);
       }
     }
-    const head = git("rev-parse", "--verify", "HEAD");
-    if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
-    if (committed && headId !== head.stdout.trim()) throw new Error("HEAD changed during documentation readback");
-    headId = head.stdout.trim();
-    const sourceExclusions = config.excludeStampedDocumentsFromSources
+    if (!sourceExport) {
+      const head = git("rev-parse", "--verify", "HEAD");
+      if (head.status !== 0 || !/^[0-9a-f]{40}$/.test(head.stdout.trim())) throw new Error(headDiagnostic);
+      if (committed && headId !== head.stdout.trim()) throw new Error("HEAD changed during documentation readback");
+      headId = head.stdout.trim();
+    }
+    const sourceExclusions = !sourceExport && config.excludeStampedDocumentsFromSources
       ? Object.keys(manifest.documents).filter(safePath).map(path => `:(exclude,literal)${path}`)
       : [];
     for (const [doc, entry] of Object.entries(manifest.documents).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
@@ -132,20 +156,34 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
       const record = { ...(safePath(doc) ? { path: doc } : {}), state: "unknown" }; documents.push(record);
       if (!safePath(doc) || !documentExists(doc)) { errors.push(`missing or invalid document: ${doc}`); continue; }
       const stamp = entry?.verifiedAgainst;
-      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp) || git("cat-file", "-e", `${stamp}^{commit}`).status !== 0) { errors.push(`${doc}: verified commit does not resolve: ${String(stamp)} (shallow clone? fetch full history)`); continue; }
+      if (typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp) ||
+          (!sourceExport && git("cat-file", "-e", `${stamp}^{commit}`).status !== 0)) {
+        errors.push(sourceExport
+          ? `${doc}: invalid verifiedAgainst stamp; use a 40-character hexadecimal commit ID`
+          : `${doc}: verified commit does not resolve: ${String(stamp)} (shallow clone? fetch full history)`);
+        continue;
+      }
       record.verifiedAgainst = stamp;
-      if (git("merge-base", "--is-ancestor", stamp, "HEAD").status !== 0) { record.state = "nonancestor"; errors.push(`${doc}: verified commit is not an ancestor of HEAD: ${stamp}; stamp a commit on origin/main`); continue; }
+      if (!sourceExport && git("merge-base", "--is-ancestor", stamp, "HEAD").status !== 0) { record.state = "nonancestor"; errors.push(`${doc}: verified commit is not an ancestor of HEAD: ${stamp}; stamp a commit on origin/main`); continue; }
       if (!Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.some((/** @type {unknown} */ path) => !safePath(path))) { errors.push(`${doc}: invalid covered paths`); continue; }
       let valid = true;
       for (const path of entry.paths) {
+        const wildcard = /[?*\[]/.test(path);
+        if (sourceExport) {
+          if (evidenceExists(path) || (wildcard && globSync(path, { cwd: root }).some(file => safePath(file) && evidenceExists(file)))) continue;
+          errors.push(`${doc}: covered path no longer exists: ${path}`);
+          valid = false;
+          continue;
+        }
         // Git pathspecs let a scope cover a directory or an explicit wildcard (upgrade*.ts).
-        if (!/[?*\[]/.test(path) && evidenceExists(path)) continue;
+        if (!wildcard && evidenceExists(path)) continue;
         // Preserve Git pathspec matching; every selected entry must exist in the captured committed tree.
         const files = git("ls-files", ...(committed ? [`--with-tree=${headId}`] : []), "-z", "--", path);
         const matches = files.stdout.split("\0").filter(Boolean);
         if (files.status !== 0 || matches.length === 0 || matches.some((file) => !evidenceExists(file))) { errors.push(`${doc}: covered path no longer exists: ${path}`); valid = false; }
       }
       if (!valid) continue;
+      if (sourceExport) { record.state = "unverified"; continue; }
       const sourcePaths = [...entry.paths, ...sourceExclusions];
       const count = git("rev-list", "--count", `${stamp}..HEAD`, "--", ...sourcePaths);
       const dirty = dirtiness(sourcePaths);
@@ -159,8 +197,9 @@ export function checkDocs(root, { requireFresh = false, committed = false } = {}
   if (requireFresh && reports.length) errors.push("release requires fresh documentation stamps");
   if (requireFresh && errors.length) errors.push("release refused: reread the documents against a commit on the default branch, record that commit as the stamp in docs/verified.json, and rerun check-docs --require-fresh before tagging");
   return {
-    evidence: { schemaVersion: 1, ...(headId ? { head: headId } : {}), ...(packageVersion ? { version: packageVersion } : {}), documents, errors: errors.length, fresh: !errors.length && !reports.length },
+    evidence: { schemaVersion: 1, ...(headId ? { head: headId } : {}), ...(packageVersion ? { version: packageVersion } : {}), documents, errors: errors.length, fresh: !sourceExport && !errors.length && !reports.length },
     errors,
     reports,
+    ...(sourceExport && !errors.length ? { skipped: "no Git checkout" } : {}),
   };
 }
