@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, existsSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -106,6 +106,36 @@ test("source export validation rejects invalid metadata and missing local eviden
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("an export matches Git pathspecs across directories without walking symlinks", () => fixture((root, _stamp, git) => {
+  git("rm", "src/covered.ts", "src/unrelated.ts");
+  mkdirSync(join(root, "src/a"), { recursive: true });
+  writeFileSync(join(root, "src/a/b.ts"), "Nested source\n");
+  git("add", "src");
+  const coveredPaths = ["src/*.ts", "src/?[/][b-d].ts", "src/[!z]/*", "src/a"];
+  const missingPaths = ["src/[z]/*", "src/a/b.ts*missing", "src/[a]"];
+  for (const path of coveredPaths) expect(git("ls-files", "--", path), path).toBe("src/a/b.ts");
+  for (const path of missingPaths) expect(git("ls-files", "--", path), path).toBe("");
+
+  rmSync(join(root, ".git"), { recursive: true });
+  writeFileSync(join(root, "repo-tools.json"), '{"allowSourceExport":true}\n');
+  mkdirSync(join(root, "outside"));
+  writeFileSync(join(root, "outside/escape.ts"), "Outside the covered directory\n");
+  symlinkSync(join(root, "outside"), join(root, "src/link"), "dir");
+  mkdirSync(join(root, "src/.git"));
+  writeFileSync(join(root, "src/.git/internal.ts"), "Git metadata\n");
+  const cover = (paths: string[]) => alter(root, manifest => {
+    for (const entry of Object.values(manifest.documents)) entry.paths = paths;
+  });
+  cover(coveredPaths);
+  expect(check(root).status).toBe(0);
+
+  const invalid = [...missingPaths, "src/link/*.ts", "src/link/escape.ts", "src/*internal.ts"];
+  cover(invalid);
+  const result = check(root);
+  expect(result.status).toBe(1);
+  for (const path of invalid) expect(result.stderr).toContain("README.md: covered path no longer exists: " + path);
+}));
 
 test("a nested export never borrows a parent's history, and an unborn checkout still fails", () => fixture((parent, _stamp, git) => {
   const root = join(parent, "export");
@@ -234,6 +264,16 @@ describe("documentation source verification gate", () => {
     writeFileSync(join(root, "README.md"), "Status: 1.2.2, control protocol 13.\n");
     const result = check(root); expect(result.status).toBe(1);
     expect(result.stderr).toContain("README status version 1.2.2 differs from package.json 1.2.3");
+  }));
+  test("malformed stamps explain the format without suggesting a history fetch", () => fixture(root => {
+    for (const verifiedAgainst of [42, "bad-stamp"]) {
+      alter(root, manifest => {
+        Object.assign(manifest.documents["README.md"], { verifiedAgainst });
+      });
+      const result = check(root);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toBe("docs: ERROR README.md: invalid verifiedAgainst stamp; use a 40-character hexadecimal commit ID\n");
+    }
   }));
   test("rejects nonexistent and nonancestor commit stamps", () => fixture((root, stamp, git) => {
     alter(root, (m) => { m.documents["README.md"].verifiedAgainst = "0".repeat(40); });

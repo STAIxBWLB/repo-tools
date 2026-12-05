@@ -33,6 +33,6 @@ jobs:
           node-version: 22
       - name: Warn if documentation evidence is stale or invalid
         run: |
-          if ! node repo-tools/bin/check-docs.mjs caller --committed --require-fresh --json; then
+          if ! node repo-tools/bin/check-docs.mjs caller --committed --require-fresh; then
             echo '::warning::Documentation evidence is stale or invalid. Run check-docs --committed --require-fresh locally for details.'
           fi
