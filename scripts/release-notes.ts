@@ -8,14 +8,14 @@ if (!out || !version) throw new Error("Usage: GITHUB_REF_NAME=v<version> node sc
 
 let fence: { char: string; length: number } | undefined;
 let section: string[] | undefined;
-for (const line of readFileSync("CHANGELOG.md", "utf8").split("\n")) {
+for (const line of readFileSync("CHANGELOG.md", "utf8").split(/\r?\n/)) {
   const body = line.replace(/^ {0,3}/, "");
   const marker = /^(`{3,}|~{3,})(.*)$/.exec(body);
   if (marker) {
     const [, run = "", rest = ""] = marker;
     if (!fence && !(run[0] === "`" && rest.includes("`"))) fence = { char: run[0] ?? "", length: run.length };
     else if (fence && run[0] === fence.char && run.length >= fence.length && !rest.trim()) fence = undefined;
-  } else if (!fence && /^#{1,2}\s/.test(body)) {
+  } else if (!fence && /^#{1,2}(\s|$)/.test(body)) {
     if (section) break;
     if (body.trim() === `## ${version}`) { section = []; continue; }
   }

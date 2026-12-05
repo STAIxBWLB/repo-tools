@@ -86,8 +86,11 @@ jobs:
           tarball="$RUNNER_TEMP/staix-repo-tools-${GITHUB_REF_NAME#v}.tgz"
           mv "$RUNNER_TEMP/npm-package/repo-tools.tgz" "$tarball"
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "GitHub release $GITHUB_REF_NAME already exists; attaching the verified tarball and leaving its notes unchanged"
-            gh release upload "$GITHUB_REF_NAME" "$tarball" --repo "$GITHUB_REPOSITORY" --clobber
+            # A rerun, an interrupted create (left as a draft) or a hand-made release: keep its notes, add the tarball if missing, publish it.
+            if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qxF "$(basename "$tarball")"; then
+              gh release upload "$GITHUB_REF_NAME" "$tarball" --repo "$GITHUB_REPOSITORY"
+            fi
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
             exit 0
           fi
           gh release create "$GITHUB_REF_NAME" "$tarball" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes/notes.md"
