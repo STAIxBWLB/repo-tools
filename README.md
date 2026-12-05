@@ -102,6 +102,6 @@ Import the two modules by filesystem path. They are test fixtures, and the packa
 
 ## Release
 
-The owner configures npm trusted publishing for `release.yml` and authorizes each tag. A version tag must match `package.json` and point to a commit on `origin/main`. The read-only gate checks the tag, documentation stamps, tests, and the npm package before handing its tarball to the OIDC publish job.
+The owner configures npm trusted publishing for `release.yml` and authorizes each tag. A version tag must match `package.json` and point to a commit on `origin/main`. The read-only gate checks the tag, documentation stamps, tests, and the npm package before handing its tarball to the OIDC publish job. The gate also refuses a tag whose version has no `## <version>` section in `CHANGELOG.md`. After publish, a job holding only `contents: write`, which runs no repository code, creates the GitHub release from that section and attaches the tarball.
 
 During 0.x, breaking CLI flag or output changes receive a minor version. Other changes receive a patch version. Version 1.0.0 follows consumer migration.

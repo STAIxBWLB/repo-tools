@@ -21,6 +21,17 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/verify-release-tag.ts
+      - name: Extract the release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes="$RUNNER_TEMP/release-notes/notes.md"
+          mkdir -p "$(dirname "$notes")"
+          awk -v head="## $version" '$0 == head { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > "$notes.section"
+          grep -q '[^[:space:]]' "$notes.section" || { echo "CHANGELOG.md has no '## $version' section with content; add it on main, delete the tag and tag again"; exit 1; }
+          printf '```\nnpm install --save-dev --save-exact @staix/repo-tools@%s\n```\n\n## Changes\n' "$version" > "$notes"
+          cat "$notes.section" >> "$notes"
+          printf 'Published by [this release run](%s/%s/actions/runs/%s) through npm trusted publishing with an SLSA provenance attestation.\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> "$notes"
+          rm "$notes.section"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.4
@@ -38,6 +49,11 @@ jobs:
           name: npm-package
           path: ${{ runner.temp }}/repo-tools.tgz
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes/notes.md
+          if-no-files-found: error
 
   publish:
     needs: gate
@@ -54,3 +70,26 @@ jobs:
           name: npm-package
           path: ${{ runner.temp }}/npm-package
       - run: npm publish --ignore-scripts --access public --registry https://registry.npmjs.org "$RUNNER_TEMP/npm-package/repo-tools.tgz"
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/npm-package
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tarball="$RUNNER_TEMP/staix-repo-tools-${GITHUB_REF_NAME#v}.tgz"
+          mv "$RUNNER_TEMP/npm-package/repo-tools.tgz" "$tarball"
+          gh release create "$GITHUB_REF_NAME" "$tarball" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes/notes.md"
