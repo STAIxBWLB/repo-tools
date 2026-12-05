@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- The package ships the shared check-docs fixtures `fixtures/check-docs/cases.json`, `repository.mjs` and `scenarios.mjs`, so a consumer can run them against its own checker from `node_modules/@staix/repo-tools/fixtures/check-docs/`. They are test material and are not exported from the package entry (#17).
+- `allowSourceExport` matches wildcard covered paths like Git's default pathspecs for `*`, `?` and bracket sets or ranges (`*` and `?` cross `/`), without following symlinks and without `fs.globSync`. POSIX classes such as `[[:alpha:]]` and backslash escapes are not supported in a source export (#21).
+- A malformed `verifiedAgainst` value reports the expected format instead of suggesting a history fetch (#21).
+- The reusable `docs-freshness.yml` workflow runs in text mode, so each stale document appears as a warning annotation; it still only warns (#21).
+
 ## 0.1.2
 
 - `check-docs` adds `excludeStampedDocumentsFromSources` (default `false`): when `true`, a commit that only edits documents listed in `docs/verified.json` does not count as source drift; other covered files still do (#10).
