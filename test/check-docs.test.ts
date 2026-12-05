@@ -39,7 +39,7 @@ describe("documentation source verification gate", () => {
     const rejected = strict();
     expect(rejected.status).toBe(1);
     expect(rejected.stderr).toContain("verified commit is not an ancestor of HEAD");
-    expect(rejected.stderr).toContain("merge the release PR with a merge commit");
+    expect(rejected.stderr.trimEnd().split("\n").at(-1)).toBe("docs: ERROR release refused: reread the documents against a commit on the default branch, record that commit as the stamp in docs/verified.json, and rerun check-docs --require-fresh before tagging");
   }));
   test("ancestor stamps and unrelated commits stay fresh; source drift is sorted and counted once per commit", () => fixture((root, stamp, git) => {
     writeFileSync(join(root, "src/unrelated.ts"), "unrelated\n"); git("add", "."); git("commit", "-qm", "Unrelated edit");
